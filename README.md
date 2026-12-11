@@ -2,7 +2,7 @@
 
 **The recon war room that burns the chat.**
 
-Type a domain. Reconburn runs a live, authorized recon pass (DNS records, subdomain sweep, HTTP header probe, TLS certificate grab, top-port TCP scan) and the answer streams in as a **working war-room screen**, not a wall of text. Built with [OpenUI](https://github.com/thesysdev/openui) for the Burn the Chat buildathon.
+Type a domain. Reconburn runs a live, authorized recon pass (DNS records, subdomain sweep, HTTP header probe, TLS certificate grab, top-port TCP scan, signature-verified sensitive-path probe, edge/WAF detection, CORS policy probe, SPF/DMARC mail analysis, Wayback Machine historical endpoints) and the answer streams in as a **working war-room screen**, not a wall of text. Built with [OpenUI](https://github.com/thesysdev/openui) for the Burn the Chat buildathon.
 
 ```
 Typical AI chat                         Reconburn
@@ -19,11 +19,11 @@ me to elaborate on any of these..."     [ attack path: perimeter → foothold ]
 ## How it works
 
 1. The operator types `recon <domain>` and confirms they are authorized to test the target.
-2. The server runs the recon engine: pure Node, no external binaries. DNS lookups, a 100-word subdomain sweep with wildcard detection, an HTTP/HTTPS header probe with tech fingerprinting, a TLS certificate grab, and a TCP connect scan of the top 32 ports with per-service verification. Findings are derived by honest, header-level heuristics (no invented CVEs).
+2. The server runs the recon engine: pure Node, no external binaries. DNS lookups, a 100-word subdomain sweep with wildcard detection, an HTTP/HTTPS header probe with tech fingerprinting, a TLS certificate grab, a TCP connect scan of the top 32 ports with per-service verification, a sensitive-path probe with content-signature verification (a 200 alone is never an exposure), edge/WAF detection from measured headers, a CORS policy probe with a foreign Origin, SPF/DMARC mail analysis, and Wayback Machine historical endpoints. Findings are derived by honest, header-level heuristics (no invented CVEs).
 3. The answer is **OpenUI Lang**, streamed statement by statement:
    - **Gateway mode** (with `THESYS_API_KEY`): the recon data goes to the model through OpenUI Gateway, which validates the streamed Lang against the component library while it streams. The model burns the data into the right screen.
    - **Offline tactician mode** (no key): the recon engine itself writes the OpenUI Lang program from the live scan data. Zero keys, still a real generative-UI stream: the interface language is the contract, whoever writes it.
-4. The browser renders the stream with a custom component library: `TargetHeader`, `ReconStat`, `SubdomainTable` (client-side sort + filter), `PortTile`/`PortGrid`, `WebStack`, `Finding`, `AttackPath`, plus the built-in OpenUI components (`Stack`, `TextContent`, `Button`, charts, tables, forms).
+4. The browser renders the stream with a custom component library: `TargetHeader`, `ReconStat`, `SubdomainTable` (client-side sort + filter), `PortTile`/`PortGrid`, `WebStack`, `PathTable`, `EndpointTable`, `Finding`, `AttackPath`, plus the built-in OpenUI components (`Stack`, `TextContent`, `Button`, charts, tables, forms).
 5. Follow-up buttons fire `@ToAssistant` back into the agent; `@CopyReport` copies the report to the clipboard. Every screen can be inspected as raw OpenUI Lang via the "view OpenUI Lang" toggle.
 
 ## Quick start
@@ -72,6 +72,11 @@ src/
       http.ts                header probe, cookies, tech fingerprint
       ports.ts               top-32 TCP scan with per-service verification
       tls.ts                 certificate subject/issuer/expiry
+      paths.ts               sensitive-path probe with content signatures
+      waf.ts                 edge/WAF detection from response headers
+      cors.ts                CORS policy probe with a foreign Origin
+      mail.ts                SPF/DMARC email-spoofing analysis
+      wayback.ts             Wayback Machine historical endpoints
       findings.ts            severity-ranked heuristics
   components/recon/          the war-room React components
 ```
@@ -93,6 +98,10 @@ A bare TCP handshake proves nothing: transparent proxies, firewalls, and tarpits
 - Silent protocols (SMB, RDP, PostgreSQL, ...) are reported as open? - handshake only, unverified.
 
 Confirmed services light up as open; everything else is flagged open? with the reason on the tile, and findings for unverified ports are capped at low severity. No more phantom criticals behind a filtering proxy.
+
+## Honest path verification
+
+The same discipline applies to sensitive paths (`/.git/HEAD`, `/.env`, `phpinfo.php`, backup archives, ...). A 200 response alone proves nothing: SPA catch-alls and soft-404 pages answer 200 for everything. Reconburn only calls a path exposed when the body matches the expected content signature (`ref: refs/` for a Git HEAD, `KEY=value` for an env file, `PK` for a zip, ...). Redirects and auth walls are reported as unverified leads, never exposures.
 
 ## Environment variables
 

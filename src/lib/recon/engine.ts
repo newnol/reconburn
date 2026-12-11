@@ -2,6 +2,11 @@ import { detectWildcard, resolveDomain, sweepSubdomains } from "./dns";
 import { probeHttp } from "./http";
 import { scanPorts } from "./ports";
 import { probeTls } from "./tls";
+import { probePaths } from "./paths";
+import { detectWaf } from "./waf";
+import { probeCors } from "./cors";
+import { analyzeMail } from "./mail";
+import { fetchWayback } from "./wayback";
 import { deriveFindings } from "./findings";
 import type { ReconResult } from "./types";
 
@@ -40,8 +45,10 @@ export function isReservedIp(ip: string): boolean {
 
 /**
  * One authorized recon pass. Pure Node: DNS lookups, a light subdomain sweep,
- * an HTTP header probe, a TLS cert grab, and a TCP connect scan of the top
- * ports with per-service verification. No external binaries, no third-party APIs.
+ * an HTTP header probe, a TLS cert grab, a TCP connect scan of the top ports
+ * with per-service verification, a signature-verified sensitive-path probe,
+ * edge/WAF detection, a CORS policy probe, SPF/DMARC mail analysis, and
+ * Wayback Machine historical endpoints. No external binaries.
  */
 export async function runRecon(domain: string): Promise<ReconResult> {
   const errors: string[] = [];
@@ -69,6 +76,11 @@ export async function runRecon(domain: string): Promise<ReconResult> {
       http: null,
       ports: [],
       tls: null,
+      paths: [],
+      waf: [],
+      cors: null,
+      mail: null,
+      wayback: null,
       findings: [
         {
           severity: "info",
@@ -92,6 +104,11 @@ export async function runRecon(domain: string): Promise<ReconResult> {
       http: null,
       ports: [],
       tls: null,
+      paths: [],
+      waf: [],
+      cors: null,
+      mail: null,
+      wayback: null,
       findings: [
         {
           severity: "info",
@@ -104,13 +121,26 @@ export async function runRecon(domain: string): Promise<ReconResult> {
     };
   }
 
-  const [wildcard, subdomains, http, ports, tls] = await Promise.all([
+  const [wildcard, subdomains, http, ports, tls, mail, wayback] = await Promise.all([
     guard("wildcard", () => detectWildcard(domain), false),
     guard("subs", () => sweepSubdomains(domain), [] as ReconResult["subdomains"]),
     guard("http", () => probeHttp(domain), null),
     guard("ports", () => scanPorts(ip, domain), [] as ReconResult["ports"]),
     guard("tls", () => probeTls(domain), null),
+    guard("mail", () => analyzeMail(domain, records.txt), null),
+    guard("wayback", () => fetchWayback(domain), null),
   ]);
+
+  // Web-dependent probes run against the origin that actually answered.
+  let pathResults: ReconResult["paths"] = [];
+  let cors: ReconResult["cors"] = null;
+  if (http) {
+    const origin = new URL(http.finalUrl).origin;
+    [pathResults, cors] = await Promise.all([
+      guard("paths", () => probePaths(origin), [] as ReconResult["paths"]),
+      guard("cors", () => probeCors(origin), null),
+    ]);
+  }
 
   const partial = {
     domain,
@@ -122,6 +152,11 @@ export async function runRecon(domain: string): Promise<ReconResult> {
     http,
     ports,
     tls,
+    paths: pathResults,
+    waf: http ? detectWaf(http.headers) : [],
+    cors,
+    mail,
+    wayback,
     errors,
   };
 

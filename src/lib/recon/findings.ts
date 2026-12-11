@@ -24,10 +24,10 @@ const RISKY_PORTS: Record<number, { service: string; severity: Severity; why: st
  *  Port findings are only issued at full severity when the service actually
  *  answered (banner or protocol response). A bare TCP handshake is reported
  *  at low severity because transparent proxies and tarpits accept connections
- *  on behalf of the real target. */
+ *  on behalf of the real target. Path findings require a content signature. */
 export function deriveFindings(result: Omit<ReconResult, "findings">): Finding[] {
   const out: Finding[] = [];
-  const { http, tls, ports, wildcard, subdomains, domain } = result;
+  const { http, tls, ports, wildcard, subdomains, domain, paths, cors, mail, wayback, waf } = result;
 
   const openPorts = ports.filter((p) => p.state === "open");
   const unverified = openPorts.filter((p) => !p.verified);
@@ -58,6 +58,52 @@ export function deriveFindings(result: Omit<ReconResult, "findings">): Finding[]
       title: `${unverified.length} open port(s) answered no protocol probe`,
       evidence: `Ports ${unverified.slice(0, 8).map((p) => p.port).join(", ")} completed the TCP handshake but returned no banner or response. This is the signature of a filtering proxy or a silent service, not proof of a live daemon.`,
       fix: "Re-run from an unfiltered network or with nmap -sV before treating these as real services.",
+    });
+  }
+
+  // Sensitive paths: full severity only with a matched content signature.
+  for (const p of paths) {
+    if (p.verdict === "exposed") {
+      out.push({
+        severity: p.severity,
+        title: `${p.label} exposed at ${p.path}`,
+        evidence: `${p.path} returned ${p.status} and the content matched the expected signature (${p.detail}).`,
+        fix: p.fix,
+      });
+    } else if (p.verdict === "present") {
+      out.push({
+        severity: "info",
+        title: `${p.label} present at ${p.path} (unverified)`,
+        evidence: `${p.path} answered with ${p.detail}. The content was not verified against a signature, so treat it as a lead, not a confirmed exposure.`,
+        fix: p.fix,
+      });
+    }
+  }
+
+  if (cors && cors.vulnerable) {
+    const withCreds = cors.acac.toLowerCase() === "true";
+    out.push({
+      severity: withCreds ? "high" : "medium",
+      title: withCreds
+        ? "CORS reflects any origin and allows credentials"
+        : cors.wildcard
+          ? "CORS policy is a wildcard (*)"
+          : "CORS reflects any origin",
+      evidence: `A request with a foreign Origin header got Access-Control-Allow-Origin: ${cors.acao || "(none)"}${withCreds ? " with Access-Control-Allow-Credentials: true" : ""}. ${withCreds ? "Any website can read authenticated responses cross-origin." : "Any website can read public responses cross-origin."}`,
+      fix: "Whelist exact origins server-side, never reflect the request Origin, and only enable credentials for origins you control.",
+    });
+  }
+
+  for (const issue of mail?.issues ?? []) {
+    out.push(issue);
+  }
+
+  if (wayback && wayback.interesting.length > 0) {
+    out.push({
+      severity: "low",
+      title: `${wayback.interesting.length} sensitive archived endpoint(s) in the Wayback Machine`,
+      evidence: `Historical URLs still indexed for ${domain} include ${wayback.interesting.slice(0, 5).join(", ")}${wayback.interesting.length > 5 ? ", …" : ""}. Deleted does not mean gone: archived paths often still work or reveal old parameter names.`,
+      fix: "Test whether these paths still resolve; enforce authentication on all of them and avoid guessable path names in the first place.",
     });
   }
 
@@ -146,6 +192,15 @@ export function deriveFindings(result: Omit<ReconResult, "findings">): Finding[]
       title: `Large subdomain footprint: ${subdomains.length} live hosts from a 100-word list`,
       evidence: "Every live host is attack surface that needs its own patch and monitor cycle.",
       fix: "Inventory all subdomains, kill the stale ones, and monitor for new ones.",
+    });
+  }
+
+  if (waf.length > 0) {
+    out.push({
+      severity: "info",
+      title: `Edge protection detected: ${waf.map((w) => w.name).join(", ")}`,
+      evidence: waf.map((w) => w.evidence).join("; ").slice(0, 300),
+      fix: "Known edge present: expect WAF filtering on hostile payloads and tune further tests accordingly.",
     });
   }
 

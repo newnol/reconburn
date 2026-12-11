@@ -10,6 +10,8 @@ import { PortGrid } from "@/components/recon/PortGrid";
 import { WebStack } from "@/components/recon/WebStack";
 import { Finding } from "@/components/recon/Finding";
 import { AttackPath } from "@/components/recon/AttackPath";
+import { PathTable } from "@/components/recon/PathTable";
+import { EndpointTable } from "@/components/recon/EndpointTable";
 
 const TargetHeaderComponent = defineComponent({
   name: "TargetHeader",
@@ -96,6 +98,30 @@ const AttackPathComponent = defineComponent({
   component: ({ props }) => <AttackPath {...props} />,
 });
 
+const PathTableComponent = defineComponent({
+  name: "PathTable",
+  description:
+    'Sensitive-path probe results with a filter. Four parallel column arrays of equal length: paths (e.g. "/.git/HEAD"), labels (what the file is), verdicts ("exposed", "present", or "gone"), details (status and signature note).',
+  props: z.object({
+    paths: z.array(z.string()),
+    labels: z.array(z.string()),
+    verdicts: z.array(z.string()),
+    details: z.array(z.string()),
+  }),
+  component: ({ props }) => <PathTable {...props} />,
+});
+
+const EndpointTableComponent = defineComponent({
+  name: "EndpointTable",
+  description:
+    "Historical endpoints recovered from the Wayback Machine. Two parallel column arrays of equal length: urls and dates (last archived, e.g. 2021-03-14, may be empty).",
+  props: z.object({
+    urls: z.array(z.string()),
+    dates: z.array(z.string()),
+  }),
+  component: ({ props }) => <EndpointTable {...props} />,
+});
+
 const CopyReport = defineAction({
   name: "CopyReport",
   description: "Copy the recon report text to the user's clipboard.",
@@ -117,6 +143,8 @@ export const library = openuiLibrary.extend({
       WebStackComponent,
       FindingComponent,
       AttackPathComponent,
+      PathTableComponent,
+      EndpointTableComponent,
     ],
   },
   actions: { add: [CopyReport] },

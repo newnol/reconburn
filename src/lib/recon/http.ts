@@ -1,7 +1,7 @@
 import type { CookieInfo, HttpProbe } from "./types";
 
 const PROBE_TIMEOUT_MS = 8000;
-const UA = "Reconburn/0.1 (authorized recon; burn-the-chat buildathon)";
+const UA = "Reconburn/0.3 (authorized recon)";
 
 interface RawProbe {
   url: string;
@@ -93,6 +93,11 @@ export async function probeHttp(domain: string): Promise<HttpProbe | null> {
     const titleMatch = raw.body.match(/<title[^>]*>([^<]{0, 160})<\/title>/i);
     const title = (titleMatch?.[1] ?? "").replace(/\s+/g, " ").trim();
 
+    const headers: Record<string, string> = {};
+    raw.headers.forEach((value, key) => {
+      headers[key.toLowerCase()] = value;
+    });
+
     return {
       finalUrl: raw.url,
       https,
@@ -104,6 +109,7 @@ export async function probeHttp(domain: string): Promise<HttpProbe | null> {
       csp: Boolean(raw.headers.get("content-security-policy")),
       cookies: parseCookies(raw.headers),
       techHints: sniffTech(raw.headers, raw.body),
+      headers,
     };
   } finally {
     clearTimeout(timer);

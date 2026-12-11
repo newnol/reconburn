@@ -23,7 +23,7 @@ const SUB_WORDS = [
 const RESOLVE_TIMEOUT_MS = 4000;
 const HTTP_PROBE_TIMEOUT_MS = 4000;
 const HTTP_PROBE_HOSTS = 12;
-const UA = "Reconburn/0.2 (authorized recon)";
+const UA = "Reconburn/0.3 (authorized recon)";
 
 function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([
