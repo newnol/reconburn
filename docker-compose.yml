@@ -1,0 +1,16 @@
+services:
+  reconburn:
+    build: .
+    ports:
+      - "8081:3000"
+    environment:
+      NODE_ENV: production
+      # Protect the endpoint when it sits on a public URL: any request to
+      # /api/scan then needs "Authorization: Bearer <token>".
+      # RECONBURN_TOKEN: change-me
+      # Allow scanning private/reserved space (lab targets). Off by default.
+      # RECONBURN_ALLOW_PRIVATE: "1"
+      # Optional: Gateway mode. Without a key the app runs in offline tactician mode.
+      # THESYS_API_KEY: sk-th-...
+      # THESYS_MODEL: google/gemini-3.5-flash-free
+    restart: unless-stopped
